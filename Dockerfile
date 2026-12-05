@@ -37,7 +37,7 @@ RUN addgroup -S -g 10001 podsync && \
 
 COPY --from=builder /usr/bin/yt-dlp /opt/yt-dlp/youtube-dl
 COPY --from=builder /build/bin/podsync /app/podsync
-COPY --from=builder /build/html/index.html /build/html/index.js /app/html/
+COPY --from=builder /build/html/index.html /build/html/index.js /build/html/style.css /app/html/
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Caches (yt-dlp, deno) and downloads in progress go to /tmp.

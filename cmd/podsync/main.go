@@ -221,7 +221,7 @@ func main() {
 		adminSrv = admin.New(cfg.Admin, store, func() error {
 			_, err := store.Reload()
 			return err
-		}, scheduler)
+		}, scheduler, admin.WithDatabase(database))
 
 		if cfg.Admin.MountOnServer {
 			webOpts = append(webOpts, web.WithAdminHandler(adminSrv.Handler))

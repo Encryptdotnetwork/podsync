@@ -120,10 +120,38 @@ func New(cfg Config, storage http.FileSystem, database db.Storage, opts ...Optio
 
 	// Optionally serve the admin page and API from this listener. The more
 	// specific "/admin/" pattern wins over the file server mounted above, so
-	// nothing under it is ever looked up in the media storage.
+	// nothing under it is ever looked up in the media storage. When the unified
+	// web UI is enabled and index.html is present in storage, "/admin/" and
+	// "/scout/" serve that single shell so client-side navigation and direct
+	// browser refreshes render the same app without duplicating static files.
 	if o.adminHandler != nil {
 		log.Info("admin interface mounted at /admin/")
-		mux.Handle("/admin/", o.adminHandler)
+		adminHandler := o.adminHandler
+		if cfg.WebUIEnabled && cfg.Path == "" {
+			adminHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/admin/" {
+					if serveWebUIShell(w, r, storage) {
+						return
+					}
+				}
+				o.adminHandler.ServeHTTP(w, r)
+			})
+		}
+		mux.Handle("/admin/", adminHandler)
+	}
+
+	if cfg.WebUIEnabled && cfg.Path == "" {
+		mux.HandleFunc("/scout", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/scout/", http.StatusTemporaryRedirect)
+		})
+		mux.HandleFunc("/scout/", func(w http.ResponseWriter, r *http.Request) {
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/scout/" {
+				if serveWebUIShell(w, r, storage) {
+					return
+				}
+			}
+			http.NotFound(w, r)
+		})
 	}
 
 	// Optionally enable debug endpoints (disabled by default for security)
@@ -143,14 +171,37 @@ func New(cfg Config, storage http.FileSystem, database db.Storage, opts ...Optio
 	return &srv
 }
 
-// webUICSP is the Content-Security-Policy for the web UI page. Scripts load only
-// from this origin (no inline script or handlers), styles and icon fonts may come
-// from the pinned jsDelivr assets, and images/media stay same-origin (external
-// cover art goes through /thumbnail).
-const webUICSP = "default-src 'none'; script-src 'self'; " +
-	"style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; " +
+// webUICSP is the Content-Security-Policy for the web UI page. Scripts, styles,
+// images and media load only from this origin (no inline script/style or external
+// CDNs; external cover art and Scout thumbnails go through /thumbnail).
+const webUICSP = "default-src 'none'; script-src 'self'; style-src 'self'; " +
 	"img-src 'self' data:; media-src 'self'; connect-src 'self'; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// serveWebUIShell writes /index.html from storage when present, returning false
+// when the storage backend does not carry the web UI shell (e.g. in minimal tests).
+func serveWebUIShell(w http.ResponseWriter, r *http.Request, storage http.FileSystem) bool {
+	f, err := storage.Open("/index.html")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	stat, err := f.Stat()
+	if err != nil || stat.IsDir() {
+		return false
+	}
+
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", webUICSP)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, "index.html", stat.ModTime(), f)
+	return true
+}
 
 // securityHeadersMiddleware disables MIME sniffing on every response and applies
 // the web UI's Content-Security-Policy to the page itself.
@@ -162,6 +213,8 @@ func securityHeadersMiddleware(next http.Handler, cfg Config) http.Handler {
 		if cfg.WebUIEnabled {
 			if p := path.Clean(r.URL.Path); p == uiRoot || p == uiIndex {
 				w.Header().Set("Content-Security-Policy", webUICSP)
+				w.Header().Set("X-Frame-Options", "DENY")
+				w.Header().Set("Referrer-Policy", "no-referrer")
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -235,7 +288,7 @@ var thumbnailAllowedHosts = []string{
 	"ytimg.com", "ggpht.com", "googleusercontent.com", // YouTube
 	"rumble.com", "rmbl.ws", "rumble.cloud", "1a-1791.com", // Rumble
 	"odycdn.com", "odysee.com", "lbry.com", "spee.ch", // Odysee
-	"vimeocdn.com", "sndcdn.com", "jtvnw.net", // Vimeo, SoundCloud, Twitch
+	"vimeocdn.com", "sndcdn.com", "jtvnw.net", "imgur.com", // Vimeo, SoundCloud, Twitch, Imgur
 }
 
 func thumbnailHostAllowed(host string) bool {

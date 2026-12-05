@@ -77,6 +77,9 @@ func TestPageAssetsAreSelfContainedAndSafe(t *testing.T) {
 	assert.Contains(t, css, ".state-completed_with_errors")
 	assert.Contains(t, js, "sessionStorage")
 	assert.Contains(t, js, "Authorization")
+	// Cookies are sent so an SSO session at the proxy also covers the API.
+	assert.Contains(t, js, "credentials: 'same-origin'")
+	assert.NotContains(t, js, "credentials: 'omit'")
 }
 
 // With the admin handler mounted on the web server, /admin/ is served by it
@@ -107,7 +110,11 @@ func TestMountedOnWebServer(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, get(http.MethodPost, "/admin/feeds/A/sync", nil).Code)
 	assert.Equal(t, http.StatusUnauthorized, get(http.MethodGet, "/admin/config", nil).Code)
 	assert.Equal(t, http.StatusOK, get(http.MethodGet, "/admin/sync", bearer).Code)
-	assert.Equal(t, http.StatusAccepted, get(http.MethodPost, "/admin/feeds/A/sync", bearer).Code)
+	assert.Equal(t, http.StatusForbidden, get(http.MethodPost, "/admin/feeds/A/sync", bearer).Code)
+	assert.Equal(t, http.StatusAccepted, get(http.MethodPost, "/admin/feeds/A/sync", map[string]string{
+		"Authorization":     "Bearer " + testToken,
+		"X-Podsync-Request": "1",
+	}).Code)
 
 	// The unauthenticated liveness probe is not exposed on the public listener
 	assert.Equal(t, http.StatusNotFound, get(http.MethodGet, "/healthz", nil).Code)

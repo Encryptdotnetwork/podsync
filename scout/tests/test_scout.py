@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.config import AppConfig
 from app.main import create_app
 from app.ollama import ClassificationResult, parse_llm_json
+from app.podsync import PodSyncAdminClient
 from app.youtube import CandidateVideo, parse_iso8601_duration
 
 CSRF = {"X-Scout-Request": "1"}
@@ -222,6 +223,8 @@ def test_full_scan_filter_block_purge_and_rescue(tmp_path: Path) -> None:
         assert hz.headers["x-content-type-options"] == "nosniff"
         assert hz.headers["x-frame-options"] == "DENY"
         assert "frame-ancestors 'none'" in hz.headers["content-security-policy"]
+        assert "img-src 'self' data:" in hz.headers["content-security-policy"]
+        assert "https:" not in hz.headers["content-security-policy"]
 
         assert client.get("/scout/").status_code == 200
 
@@ -507,3 +510,11 @@ def test_same_channel_clip_detector(tmp_path: Path) -> None:
         assert {e["video_id"] for e in added} == {"show_full", "wk1", "wk2"}
         assert [e["video_id"] for e in filtered] == ["show_clip"]
         assert filtered[0]["filter_source"] == "same_channel_clip"
+
+
+def test_podsync_admin_client_sends_csrf_header() -> None:
+    c_with_tok = PodSyncAdminClient("http://podsync:8089", "tok123", "AutoPodcasts")
+    assert c_with_tok._headers() == {"X-Podsync-Request": "1", "Authorization": "Bearer tok123"}
+
+    c_no_tok = PodSyncAdminClient("http://podsync:8089", "", "AutoPodcasts")
+    assert c_no_tok._headers() == {"X-Podsync-Request": "1"}

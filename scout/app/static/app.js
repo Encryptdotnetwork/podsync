@@ -88,9 +88,16 @@
     return null;
   }
 
+  function proxyThumbUrl(raw) {
+    const clean = safeHttpUrl(raw);
+    if (!clean) return "";
+    if (new URL(clean).origin === window.location.origin) return clean;
+    return `/thumbnail?url=${encodeURIComponent(clean)}`;
+  }
+
   function renderEpisodeCard(ep, mode) {
     const videoUrl = safeHttpUrl(ep.video_url);
-    const thumbUrl = safeHttpUrl(ep.thumbnail_url);
+    const thumbUrl = proxyThumbUrl(ep.thumbnail_url);
 
     const thumbWrap = el("div", { class: "thumb-wrap" }, [
       thumbUrl ? el("img", { src: thumbUrl, alt: ep.title, loading: "lazy" }) : null,

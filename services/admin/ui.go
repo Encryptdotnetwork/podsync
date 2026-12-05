@@ -15,7 +15,8 @@ var uiFiles embed.FS
 // pageCSP confines the page to its own origin: scripts and styles only from
 // files served here (so no inline script or style), requests only back to this
 // origin, no framing and no form posts.
-const pageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+const pageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; " +
+	"img-src 'self' data:; media-src 'self'; connect-src 'self'; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // staticHandler serves one embedded file. The page and its assets are public

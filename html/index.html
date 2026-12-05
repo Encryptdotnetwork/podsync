@@ -1,342 +1,373 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Podsync</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet" integrity="sha384-DeN988K4Vg0cDrUgVHjrVM0+ogMrXsv0AZYIH40/9VGpjC7zi8TFGdnPwL1EkU/T" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <style>
-        /* Fonts and base styles */
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background-color: #f2f2f7;
-        }
-        
-        .episode-card {
-            transition: all 0.2s ease;
-            border: none;
-            border-radius: 12px;
-            background: white;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-        .episode-card:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
-        }
-        
-        /* Purple play button */
-        .play-button {
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: linear-gradient(135deg, #AF52DE, #9D4EDD);
-            color: white;
-            border: none;
-            transition: all 0.2s ease;
-            box-shadow: 0 2px 8px rgba(175, 82, 222, 0.3);
-        }
-        .play-button:hover {
-            transform: scale(1.05);
-            background: linear-gradient(135deg, #9D4EDD, #8B5CF6);
-            box-shadow: 0 4px 12px rgba(175, 82, 222, 0.4);
-        }
-        .play-button i {
-            font-size: 1.2rem;
-            margin-left: 2px; /* Optical centering for play icon */
-        }
-        
-        /* Typography */
-        .episode-meta {
-            font-size: 0.85rem;
-            color: #8E8E93;
-            font-weight: 400;
-        }
-        .feed-badge {
-            background: #8E8E93;
-            color: white;
-            font-size: 0.75rem;
-            font-weight: 500;
-            border-radius: 6px;
-            padding: 4px 8px;
-            text-decoration: none;
-            transition: all 0.2s ease;
-        }
-        .feed-badge:hover {
-            background: #6D6D70;
-            color: white;
-            text-decoration: none;
-            transform: translateY(-1px);
-        }
-        .duration-badge {
-            background-color: #F2F2F7;
-            color: #8E8E93;
-            font-size: 0.75rem;
-            font-weight: 500;
-            border-radius: 6px;
-            padding: 4px 8px;
-        }
-        .description-text {
-            color: #3C3C43;
-            line-height: 1.4;
-            font-size: 0.9rem;
-            font-weight: 400;
-        }
-        
-        /* Loading spinner */
-        .loading-spinner {
-            border: 3px solid #F2F2F7;
-            border-top: 3px solid #AF52DE;
-            border-radius: 50%;
-            width: 40px;
-            height: 40px;
-            animation: spin 1s linear infinite;
-            margin: 20px auto;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-        
-        .audio-player {
-            width: 100%;
-            margin-top: 12px;
-            border-radius: 8px;
-        }
-        .controls-section {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-        
-        /* Episode images */
-        .episode-image {
-            width: 100px;
-            height: 100px;
-            object-fit: cover;
-            border-radius: 12px;
-            box-shadow: 0 2px 12px rgba(0,0,0,0.15);
-        }
-        .episode-image-placeholder {
-            width: 100px;
-            height: 100px;
-            background: linear-gradient(135deg, #F2F2F7, #E5E5EA);
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #8E8E93;
-            font-size: 1.8rem;
-        }
-        
-        /* Episode title */
-        .episode-title {
-            color: #1D1D1F;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 1.1rem;
-            line-height: 1.3;
-        }
-        .episode-title:hover {
-            color: #AF52DE;
-            text-decoration: none;
-        }
-        
-        /* Navigation */
-        .navbar {
-            background: white !important;
-            border: none;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-        .navbar-brand {
-            font-weight: 700;
-            font-size: 1.3rem;
-            color: #1D1D1F !important;
-        }
-        .navbar-text {
-            color: #8E8E93 !important;
-            font-weight: 500;
-        }
-        .navbar .btn-outline-secondary {
-            border-color: #8E8E93;
-            color: #8E8E93;
-            border-radius: 6px;
-            font-weight: 500;
-            font-size: 0.8rem;
-            padding: 4px 8px;
-        }
-        .navbar .btn-outline-secondary:hover {
-            background-color: #8E8E93;
-            border-color: #8E8E93;
-            color: white;
-        }
-        
-        /* Buttons */
-        .btn-primary {
-            background: linear-gradient(135deg, #AF52DE, #9D4EDD);
-            border: none;
-            border-radius: 8px;
-            font-weight: 600;
-            padding: 8px 16px;
-            transition: all 0.2s ease;
-        }
-        .btn-primary:hover {
-            background: linear-gradient(135deg, #9D4EDD, #8B5CF6);
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(175, 82, 222, 0.3);
-        }
-        
-        .btn-outline-secondary {
-            border-color: #AF52DE;
-            color: #AF52DE;
-            border-radius: 8px;
-            font-weight: 600;
-            padding: 8px 16px;
-        }
-        .btn-outline-secondary:hover {
-            background-color: #AF52DE;
-            border-color: #AF52DE;
-        }
-        
-        .btn-outline-info {
-            border-color: #AF52DE;
-            color: #AF52DE;
-            border-radius: 8px;
-            font-weight: 600;
-            padding: 8px 16px;
-        }
-        .btn-outline-info:hover {
-            background-color: #AF52DE;
-            border-color: #AF52DE;
-        }
-        
-        /* Small action buttons */
-        .btn-sm {
-            border-radius: 6px;
-            font-weight: 500;
-            font-size: 0.8rem;
-            padding: 6px 12px;
-        }
-        .btn-outline-primary {
-            border-color: #AF52DE;
-            color: #AF52DE;
-        }
-        .btn-outline-primary:hover {
-            background-color: #AF52DE;
-            border-color: #AF52DE;
-        }
-        .btn-outline-success {
-            border-color: #34C759;
-            color: #34C759;
-        }
-        .btn-outline-success:hover {
-            background-color: #34C759;
-            border-color: #34C759;
-        }
-        .btn-outline-warning {
-            border-color: #FF9500;
-            color: #FF9500;
-        }
-        .btn-outline-warning:hover {
-            background-color: #FF9500;
-            border-color: #FF9500;
-        }
-        
-        /* YouTube button styling */
-        .btn-youtube {
-            border-color: #FF0000;
-            color: #FF0000;
-            border-radius: 6px;
-            font-weight: 500;
-            font-size: 0.8rem;
-            padding: 6px 12px;
-        }
-        .btn-youtube:hover {
-            background-color: #FF0000;
-            border-color: #FF0000;
-            color: white;
-        }
-        
-        /* Header styling */
-        h2 {
-            color: #1D1D1F;
-            font-weight: 700;
-            font-size: 2rem;
-        }
-        
-        /* Container adjustments */
-        .container {
-            max-width: 900px;
-        }
-        
-        /* Card body padding */
-        .episode-card .card-body {
-            padding: 20px;
-        }
-        
-        /* Error styling */
-        .alert-danger {
-            background-color: #FEEBEE;
-            border-color: #FF3B30;
-            color: #D70015;
-            border-radius: 12px;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>PodSync — Operations &amp; Feeds</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg shadow-sm">
-        <div class="container">
-            <a class="navbar-brand" href="#">
-                <i class="bi bi-headphones me-2"></i>
-                Podsync
-            </a>
-            <div class="navbar-nav ms-auto d-flex align-items-center gap-3">
-                <span class="navbar-text" id="episode-count">
-                    Loading episodes...
-                </span>
-                <a href="podsync.opml" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-file-code me-1"></i>
-                    OPML
-                </a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">P</div>
+          <div class="brand-copy">
+            <span class="brand-name">PodSync</span>
+            <span class="brand-env">PRODUCTION</span>
+          </div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-heading">PIPELINE</div>
+          <button type="button" class="nav-item is-active" data-route="episodes" id="navEpisodes">
+            <span class="nav-label">Episodes</span>
+            <span class="nav-count" id="navCountEpisodes">0</span>
+          </button>
+          <button type="button" class="nav-item" data-route="scout" id="navScout">
+            <span class="nav-label">Scout Radar</span>
+            <span class="nav-count" id="navCountScout">—</span>
+          </button>
+          <button type="button" class="nav-item" data-route="admin" id="navAdmin">
+            <span class="nav-label">Sync Control</span>
+            <span class="nav-count" id="navCountAdmin">0</span>
+          </button>
+        </div>
+
+        <div class="nav-section nav-feeds-section">
+          <div class="nav-heading">FEEDS</div>
+          <div id="sidebarFeeds" class="sidebar-feeds"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="quota-card">
+          <div class="quota-header">
+            <span id="healthLabel">SYSTEM HEALTH</span>
+            <span class="quota-pct" id="healthPct">100%</span>
+          </div>
+          <div class="quota-value" id="healthDetail">Checking feeds…</div>
+          <progress id="healthMeter" class="gantry-progress" value="100" max="100"></progress>
+        </div>
+
+        <div class="sidebar-footer-links">
+          <a href="/podsync.opml" target="_blank" rel="noopener noreferrer" class="footer-pill">⤓ OPML</a>
+          <button type="button" id="unlockBtn" class="footer-pill" hidden>🔑 Token</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="breadcrumb" id="viewBreadcrumb">OPERATE / EPISODES</div>
+          <div class="greeting-row">
+            <h1 class="greeting-title" id="greetingTitle">PodSync Briefing</h1>
+            <span id="alertPill" class="status-pill pill-warn" hidden></span>
+          </div>
+          <p class="topbar-sub" id="topbarSub">Loading pipeline telemetry…</p>
+        </div>
+
+        <div class="topbar-right">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input id="globalSearch" type="search" placeholder="Search episodes, guests, feeds… (/)" autocomplete="off">
+          </div>
+          <button type="button" id="refreshAllBtn" class="btn btn-secondary" title="Refresh all data">↻ Refresh</button>
+          <button type="button" id="scanAndSyncBtn" class="btn btn-accent">+ Scan &amp; Sync</button>
+        </div>
+      </header>
+
+      <section id="tokenDrawer" class="token-drawer" hidden>
+        <form id="tokenForm" class="token-form" autocomplete="off">
+          <span class="token-label">Direct API Token (only needed outside LAN proxy):</span>
+          <input id="tokenInput" type="password" placeholder="Bearer token" autocomplete="off" spellcheck="false">
+          <button type="submit" class="btn btn-accent">Save for Session</button>
+          <button type="button" id="tokenCloseBtn" class="btn btn-secondary">Close</button>
+        </form>
+      </section>
+
+      <section class="bento-hero" aria-label="Pipeline overview">
+        <div class="bento-card bento-chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="micro-label">EPISODES READY</div>
+              <div class="kpi-row">
+                <span class="kpi-giant" id="kpiEpisodes">0</span>
+                <span class="kpi-sub" id="kpiFeedsNominal">across feeds</span>
+              </div>
             </div>
-        </div>
-    </nav>
-
-    <!-- Main Content -->
-    <div class="container mt-4">
-        <!-- Header -->
-        <div class="row mb-4">
-            <div class="col">
-                <h2 class="mb-3">
-                    <i class="bi bi-list-ul me-2"></i>
-                    Latest Episodes
-                </h2>
+            <div class="chart-header-right">
+              <div class="micro-label">LISTENING QUEUE</div>
+              <div class="kpi-medium"><span id="kpiHours">0.0</span> <span class="muted-unit">/ hours</span></div>
             </div>
+          </div>
+
+          <div class="chart-stage">
+            <svg id="activityChart" class="histogram-svg" viewBox="0 0 560 108" preserveAspectRatio="none" role="img" aria-label="14-day episode activity"></svg>
+          </div>
+
+          <div class="chart-footer">
+            <span id="chartPeakLabel">14-DAY DISPATCH CADENCE</span>
+            <span id="chartRightLabel">LOCAL STORAGE • STRICT CSP</span>
+          </div>
         </div>
 
-        <!-- Loading Spinner -->
-        <div id="loading" class="text-center">
-            <div class="loading-spinner"></div>
-            <p class="text-muted">Loading episodes from feeds...</p>
-        </div>
+        <div class="bento-mini-grid">
+          <button type="button" class="bento-card mini-stat" id="cardJumpFeeds">
+            <div class="mini-top">
+              <span class="micro-label">FEEDS</span>
+              <span class="mini-glyph" aria-hidden="true">⇄</span>
+            </div>
+            <div class="kpi-large" id="kpiFeedCount">0</div>
+            <div class="mini-foot" id="kpiFeedSub">Configured sources</div>
+          </button>
 
-        <!-- Error Message -->
-        <div id="error-message" class="alert alert-danger d-none" role="alert">
-            <i class="bi bi-exclamation-triangle me-2"></i>
-            <strong>Error!</strong> <span id="error-text"></span>
-        </div>
+          <button type="button" class="bento-card mini-stat" id="cardJumpScoutAdded">
+            <div class="mini-top">
+              <span class="micro-label">SCOUTED</span>
+              <span class="mini-glyph" aria-hidden="true">✦</span>
+            </div>
+            <div class="kpi-large" id="kpiScoutAdded">—</div>
+            <div class="mini-foot" id="kpiScoutSub">AI guest matches</div>
+          </button>
 
-        <!-- Episodes List -->
-        <div id="episodes-container" class="d-none">
-            <!-- Episodes will be dynamically inserted here -->
+          <button type="button" class="bento-card mini-stat" id="cardJumpScoutFiltered">
+            <div class="mini-top">
+              <span class="micro-label">SHIELDED</span>
+              <span class="mini-glyph" aria-hidden="true">⊘</span>
+            </div>
+            <div class="kpi-large" id="kpiScoutFiltered">—</div>
+            <div class="mini-foot">Clips &amp; spam deflected</div>
+          </button>
+
+          <button type="button" class="bento-card mini-stat" id="cardJumpRetries">
+            <div class="mini-top">
+              <span class="micro-label">QUEUE ITEMS</span>
+              <span class="mini-glyph" aria-hidden="true">↻</span>
+            </div>
+            <div class="kpi-large" id="kpiRetries">0</div>
+            <div class="mini-foot" id="kpiRetriesSub">All downloads nominal</div>
+          </button>
         </div>
+      </section>
+
+      <main class="main-stage">
+        <!-- VIEW 1: EPISODES -->
+        <section id="view-episodes" class="view-panel">
+          <div class="filter-bar">
+            <div id="episodeFeedChips" class="chip-group"></div>
+            <div id="episodeFormatChips" class="chip-group">
+              <button type="button" class="chip is-active" data-format="all">All Formats</button>
+              <button type="button" class="chip" data-format="audio">Audio</button>
+              <button type="button" class="chip" data-format="video">Video</button>
+            </div>
+          </div>
+
+          <div id="episodesLoading" class="empty-card">Loading episodes from feeds…</div>
+          <div id="episodesError" class="empty-card error-card" hidden></div>
+          <div id="episodesList" class="episodes-stack"></div>
+        </section>
+
+        <!-- VIEW 2: SCOUT RADAR -->
+        <section id="view-scout" class="view-panel" hidden>
+          <div class="subtab-bar">
+            <div class="chip-group" id="scoutSubTabs">
+              <button type="button" class="chip is-active" data-scout-tab="added">
+                Added to Feed <span id="scoutTabCountAdded" class="chip-count">0</span>
+              </button>
+              <button type="button" class="chip" data-scout-tab="filtered">
+                Filtered Out <span id="scoutTabCountFiltered" class="chip-count">0</span>
+              </button>
+              <button type="button" class="chip" data-scout-tab="rules">
+                Watched Voices &amp; Ollama Shield
+              </button>
+            </div>
+            <div class="subtab-actions">
+              <span id="scoutScanMeta" class="muted-meta">Ready</span>
+              <button type="button" id="scoutScanNowBtn" class="btn btn-accent">+ Scan YouTube Now</button>
+            </div>
+          </div>
+
+          <div id="scoutOfflineNotice" class="empty-card" hidden>
+            PodSync Scout API is not reachable on /scout/api. Verify the podsync-scout service is running.
+          </div>
+
+          <div id="scoutPanelAdded" class="scout-subpanel">
+            <div id="scoutAddedList" class="episodes-stack"></div>
+          </div>
+
+          <div id="scoutPanelFiltered" class="scout-subpanel" hidden>
+            <div id="scoutFilteredList" class="episodes-stack"></div>
+          </div>
+
+          <div id="scoutPanelRules" class="scout-subpanel" hidden>
+            <div class="rules-grid">
+              <div class="bento-card panel-pad">
+                <h2 class="panel-title">Watched Guests</h2>
+                <p class="panel-desc">Scout searches YouTube for long-form interviews matching each active person.</p>
+                <div id="scoutPeopleList" class="list-stack"></div>
+
+                <form id="addPersonForm" class="gantry-form">
+                  <h3 class="form-heading">Add Watched Guest</h3>
+                  <div class="form-row-2">
+                    <label class="field-label">
+                      Name
+                      <input id="personName" type="text" placeholder="e.g. Jeff Snider" required>
+                    </label>
+                    <label class="field-label">
+                      Search Query (optional)
+                      <input id="personQuery" type="text" placeholder='Defaults to "Name"'>
+                    </label>
+                  </div>
+                  <div class="form-row-2">
+                    <label class="field-label">
+                      Min Duration (mins)
+                      <input id="personMinMins" type="number" min="1" max="600" value="20" required>
+                    </label>
+                    <label class="field-label">
+                      Max Age (days)
+                      <input id="personMaxAge" type="number" min="1" max="365" value="14" required>
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-accent">+ Add Watched Guest</button>
+                </form>
+              </div>
+
+              <div class="bento-card panel-pad">
+                <h2 class="panel-title">Ollama Spam Shield &amp; Schedule</h2>
+                <p class="panel-desc">Unknown channels are classified locally before entering Auto Podcasts.</p>
+                <form id="scoutSettingsForm" class="gantry-form">
+                  <label class="checkbox-field">
+                    <input id="ollamaEnabled" type="checkbox">
+                    <span>Enable local Ollama interview classification</span>
+                  </label>
+                  <label class="field-label">
+                    <span>Ollama Model <span id="ollamaReachableTag" class="muted-meta"></span></span>
+                    <select id="ollamaModel"></select>
+                  </label>
+                  <div class="form-row-2">
+                    <label class="field-label">
+                      Fallback Min Subscribers
+                      <input id="fallbackMinSubs" type="number" min="0" step="1000" value="10000">
+                    </label>
+                    <label class="field-label">
+                      Scan Interval (mins)
+                      <input id="scanIntervalMins" type="number" min="15" max="10080" value="360">
+                    </label>
+                  </div>
+                  <label class="field-label">
+                    Same-Channel Clip Dedupe Window (days, 0 = off)
+                    <input id="clipDedupeDays" type="number" min="0" max="30" value="5">
+                  </label>
+                  <button type="submit" class="btn btn-accent">Save Shield Settings</button>
+                </form>
+              </div>
+
+              <div class="bento-card panel-pad rules-span-full">
+                <h2 class="panel-title">Managed Channels (Trusted &amp; Blocked)</h2>
+                <p class="panel-desc">Adjust channel policies at any time. Blocking purges unwanted episodes from Auto Podcasts.</p>
+                <div id="scoutChannelsList" class="list-stack"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: SYNC CONTROL -->
+        <section id="view-admin" class="view-panel" hidden>
+          <div class="admin-grid">
+            <div class="bento-card panel-pad admin-main-col">
+              <div class="panel-header-row">
+                <div>
+                  <div class="micro-label">RUNNING &amp; SCHEDULED FEEDS • BY PRIORITY</div>
+                  <div class="muted-meta" id="adminSummaryLine">Sync status across configured feeds</div>
+                </div>
+                <div class="row-actions">
+                  <button type="button" id="adminReloadBtn" class="btn btn-secondary">Reload Config</button>
+                  <button type="button" id="adminSyncAllBtn" class="btn btn-accent">↻ Sync All Feeds</button>
+                </div>
+              </div>
+
+              <div id="adminFeedsList" class="feed-rows-stack"></div>
+            </div>
+
+            <div class="bento-card panel-pad admin-side-col">
+              <div>
+                <div class="panel-header-row">
+                  <span class="micro-label">INGEST ACTIVITY</span>
+                  <span class="tag-chip">12 WEEKS</span>
+                </div>
+                <div class="kpi-large heatmap-kpi" id="heatmapTotal">0 dispatches</div>
+                <svg id="heatmapSvg" class="heatmap-svg" viewBox="0 0 248 128" role="img" aria-label="12-week episode activity heatmap"></svg>
+                <div class="heatmap-legend">
+                  <span>LESS</span>
+                  <span class="legend-dot lv-0"></span>
+                  <span class="legend-dot lv-1"></span>
+                  <span class="legend-dot lv-2"></span>
+                  <span class="legend-dot lv-3"></span>
+                  <span class="legend-dot lv-4"></span>
+                  <span>MORE</span>
+                </div>
+              </div>
+
+              <div class="insight-callout">
+                <span class="insight-icon" aria-hidden="true">◉</span>
+                <div class="insight-copy" id="adminInsightText">
+                  Feeds update automatically on schedule; manual syncs jump to the front of the queue.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Floating Video Monitor (for video feeds when toggled open) -->
+  <div id="videoMonitor" class="video-monitor" hidden>
+    <div class="video-monitor-bar">
+      <span id="videoMonitorTitle" class="video-monitor-title">Video Stream</span>
+      <button type="button" id="closeVideoBtn" class="btn btn-secondary btn-xs">Minimize</button>
+    </div>
+    <video id="mediaElement" class="video-surface" preload="none" controls></video>
+  </div>
+
+  <!-- Persistent Bottom Transport Bar -->
+  <footer class="player-deck" id="playerDeck" aria-label="Media player">
+    <div class="player-left">
+      <button type="button" id="playerToggleBtn" class="play-circle is-accent" disabled title="Play or pause">▶</button>
+      <button type="button" id="playerBackBtn" class="transport-btn" disabled title="Back 15 seconds">-15s</button>
+      <button type="button" id="playerFwdBtn" class="transport-btn" disabled title="Forward 30 seconds">+30s</button>
+
+      <div id="playerEq" class="eq-bars" aria-hidden="true">
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+      </div>
+
+      <div class="player-meta">
+        <div class="player-overline" id="playerFeedLabel">READY ON DECK</div>
+        <div class="player-title" id="playerTitleLabel">Select any episode to start listening</div>
+      </div>
     </div>
 
-    <!-- Episode list rendering (kept out of the page so the CSP can forbid inline script) -->
-    <script src="index.js" defer></script>
+    <div class="player-center">
+      <span class="time-mono" id="playerCurrentTime">0:00</span>
+      <input id="playerScrub" class="scrub-slider" type="range" min="0" max="1000" value="0" disabled aria-label="Seek position">
+      <span class="time-mono" id="playerTotalTime">0:00</span>
+    </div>
+
+    <div class="player-right">
+      <button type="button" id="playerVideoBtn" class="btn btn-secondary btn-xs" hidden>▣ Video</button>
+      <button type="button" id="playerSpeedBtn" class="btn btn-secondary btn-xs">1.0x</button>
+      <a id="playerDownloadLink" class="btn btn-secondary btn-xs" href="#" target="_blank" rel="noopener noreferrer" hidden>⤓ File</a>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/index.js" defer></script>
 </body>
 </html>
