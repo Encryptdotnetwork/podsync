@@ -423,6 +423,48 @@ func TestSecurityHeaders(t *testing.T) {
 	assert.Empty(t, rec.Header().Get("Content-Security-Policy"))
 }
 
+// The UI page and its un-hashed assets are revalidated on every load so a new
+// release shows up without a forced reload; media and feeds keep their caching.
+func TestWebUIAssetsAreRevalidated(t *testing.T) {
+	storage, err := fs.NewLocal(t.TempDir(), false, false)
+	require.NoError(t, err)
+	for _, name := range []string{"index.html", "index.js", "style.css", "ID1.xml"} {
+		_, err = storage.Create(context.Background(), name, bytes.NewReader([]byte("content")))
+		require.NoError(t, err)
+	}
+
+	get := func(srv *Server, p string, hdr map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	srv := New(Config{Port: 8080, WebUIEnabled: true}, storage, nil)
+	for _, p := range []string{"/", "/index.js", "/style.css"} { // /index.html redirects to /
+		rec := get(srv, p, nil)
+		assert.Equal(t, http.StatusOK, rec.Code, p)
+		assert.Equal(t, "no-cache", rec.Header().Get("Cache-Control"), p)
+
+		// Revalidation stays cheap: an unchanged file answers 304.
+		lm := rec.Header().Get("Last-Modified")
+		require.NotEmpty(t, lm, p)
+		assert.Equal(t, http.StatusNotModified, get(srv, p, map[string]string{"If-Modified-Since": lm}).Code, p)
+	}
+	assert.Empty(t, get(srv, "/ID1.xml", nil).Header().Get("Cache-Control"))
+
+	// With a path prefix the assets live under it.
+	srv = New(Config{Port: 8080, WebUIEnabled: true, Path: "pod"}, storage, nil)
+	assert.Equal(t, "no-cache", get(srv, "/pod/index.js", nil).Header().Get("Cache-Control"))
+
+	// Nothing changes when the web UI is disabled.
+	srv = New(Config{Port: 8080}, storage, nil)
+	assert.Empty(t, get(srv, "/index.js", nil).Header().Get("Cache-Control"))
+}
+
 func TestNoListingEnabledWhenConfigured(t *testing.T) {
 	tmpDir := t.TempDir()
 
