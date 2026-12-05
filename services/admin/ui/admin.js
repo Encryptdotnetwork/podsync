@@ -94,7 +94,7 @@
     return fetch(path, {
       method: method,
       headers: headers,
-      credentials: 'omit',
+      credentials: 'same-origin',
       cache: 'no-store',
       referrerPolicy: 'no-referrer'
     }).then(function (response) {

@@ -221,7 +221,7 @@
       method: method,
       headers: headers,
       body: bodyObj !== undefined ? JSON.stringify(bodyObj) : undefined,
-      credentials: 'omit',
+      credentials: 'same-origin',
       cache: 'no-store',
       referrerPolicy: 'no-referrer'
     }).then(function (resp) {
@@ -245,7 +245,7 @@
       method: method,
       headers: headers,
       body: bodyObj !== undefined ? JSON.stringify(bodyObj) : undefined,
-      credentials: 'omit',
+      credentials: 'same-origin',
       cache: 'no-store',
       referrerPolicy: 'no-referrer'
     }).then(function (resp) {
