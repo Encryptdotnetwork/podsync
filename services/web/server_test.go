@@ -500,6 +500,8 @@ func TestWebUIWorksWithNoListingAndServesUnifiedShellRoutes(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "credentials: 'omit'")
 	assert.Equal(t, 2, strings.Count(rec.Body.String(), "credentials: 'same-origin'"))
+	// Scout episode cards show when the video was published.
+	assert.Contains(t, rec.Body.String(), "ep.published_at")
 
 	// Subdirectory listing (/ID1/) is still blocked with 404 while media files work
 	rec = httptest.NewRecorder()
