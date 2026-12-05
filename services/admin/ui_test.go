@@ -77,6 +77,9 @@ func TestPageAssetsAreSelfContainedAndSafe(t *testing.T) {
 	assert.Contains(t, css, ".state-completed_with_errors")
 	assert.Contains(t, js, "sessionStorage")
 	assert.Contains(t, js, "Authorization")
+	// Cookies are sent so an SSO session at the proxy also covers the API.
+	assert.Contains(t, js, "credentials: 'same-origin'")
+	assert.NotContains(t, js, "credentials: 'omit'")
 }
 
 // With the admin handler mounted on the web server, /admin/ is served by it

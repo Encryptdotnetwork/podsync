@@ -493,8 +493,16 @@ func TestWebUIWorksWithNoListingAndServesUnifiedShellRoutes(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "PodSync", route)
 	}
 
-	// Subdirectory listing (/ID1/) is still blocked with 404 while media files work
+	// The shell's API calls must send the browser's cookies so an SSO session
+	// (Authelia forward-auth on the proxy) covers /admin and /scout/api too.
 	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.js", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "credentials: 'omit'")
+	assert.Equal(t, 2, strings.Count(rec.Body.String(), "credentials: 'same-origin'"))
+
+	// Subdirectory listing (/ID1/) is still blocked with 404 while media files work
+	rec = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ID1/", nil))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 
