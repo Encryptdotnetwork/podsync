@@ -203,18 +203,32 @@ func serveWebUIShell(w http.ResponseWriter, r *http.Request, storage http.FileSy
 	return true
 }
 
-// securityHeadersMiddleware disables MIME sniffing on every response and applies
-// the web UI's Content-Security-Policy to the page itself.
+// webUIAssets are the web UI's static files besides index.html. They have no
+// content hash in their names, so browsers must revalidate them on every load.
+var webUIAssets = []string{"index.js", "style.css"}
+
+// securityHeadersMiddleware disables MIME sniffing on every response, applies
+// the web UI's Content-Security-Policy to the page itself, and marks the UI's
+// page and assets "no-cache" so a new release shows up on the next load
+// (the file server still answers unchanged files with 304 Not Modified).
 func securityHeadersMiddleware(next http.Handler, cfg Config) http.Handler {
 	uiRoot := path.Clean("/" + cfg.Path)
 	uiIndex := path.Join(uiRoot, "index.html")
+	uiAssets := make(map[string]bool, len(webUIAssets))
+	for _, name := range webUIAssets {
+		uiAssets[path.Join(uiRoot, name)] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if cfg.WebUIEnabled {
-			if p := path.Clean(r.URL.Path); p == uiRoot || p == uiIndex {
+			p := path.Clean(r.URL.Path)
+			if p == uiRoot || p == uiIndex {
 				w.Header().Set("Content-Security-Policy", webUICSP)
 				w.Header().Set("X-Frame-Options", "DENY")
 				w.Header().Set("Referrer-Policy", "no-referrer")
+				w.Header().Set("Cache-Control", "no-cache")
+			} else if uiAssets[p] {
+				w.Header().Set("Cache-Control", "no-cache")
 			}
 		}
 		next.ServeHTTP(w, r)
