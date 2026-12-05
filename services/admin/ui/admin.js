@@ -79,12 +79,21 @@
     }
   }
 
-  // api performs a same-origin request with the bearer token. It resolves to
-  // {status, headers, body}; a 401 signs the user out.
+  // api performs a same-origin request with the bearer token (when stored) and
+  // CSRF header on mutating verbs. When a LAN reverse proxy injects Authorization,
+  // requests succeed with an empty sessionStorage token; a 401 shows the login form.
   function api(method, path) {
+    var headers = {};
+    var tok = getToken();
+    if (tok) {
+      headers['Authorization'] = 'Bearer ' + tok;
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+      headers['X-Podsync-Request'] = '1';
+    }
     return fetch(path, {
       method: method,
-      headers: { 'Authorization': 'Bearer ' + getToken() },
+      headers: headers,
       credentials: 'omit',
       cache: 'no-store',
       referrerPolicy: 'no-referrer'
@@ -279,9 +288,6 @@
     showLogin('');
   });
 
-  if (getToken()) {
-    refresh();
-  } else {
-    showLogin('');
-  }
+  // Probe sync status immediately so proxy-injected LAN auth opens without a prompt.
+  refresh();
 })();

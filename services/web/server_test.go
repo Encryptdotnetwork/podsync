@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -457,6 +458,51 @@ func TestNoListingEnabledWhenConfigured(t *testing.T) {
 	srv.Handler.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "audio content", rec.Body.String())
+}
+
+func TestWebUIWorksWithNoListingAndServesUnifiedShellRoutes(t *testing.T) {
+	tmpDir := t.TempDir()
+	storage, err := fs.NewLocal(tmpDir, true, true)
+	require.NoError(t, err)
+
+	_, err = storage.Create(context.Background(), "ID1/episode.mp3", bytes.NewReader([]byte("audio content")))
+	require.NoError(t, err)
+
+	adminMux := http.NewServeMux()
+	adminMux.HandleFunc("/admin/sync", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"busy":false}`))
+	})
+	adminMux.HandleFunc("/admin/{$}", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("fallback-admin"))
+	})
+
+	// Run from repo root where ./html/index.html lives: change wd temporarily if needed
+	origWD, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir("../.."))
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	srv := New(Config{Port: 8080, WebUIEnabled: true, NoListing: true}, storage, nil, WithAdminHandler(adminMux))
+
+	// /, /admin/, and /scout/ all serve the unified index.html shell with strict CSP
+	for _, route := range []string{"/", "/admin/", "/scout/"} {
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, route, nil))
+		assert.Equal(t, http.StatusOK, rec.Code, route)
+		assert.Equal(t, webUICSP, rec.Header().Get("Content-Security-Policy"), route)
+		assert.Contains(t, rec.Body.String(), "PodSync", route)
+	}
+
+	// Subdirectory listing (/ID1/) is still blocked with 404 while media files work
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ID1/", nil))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	// Admin API endpoints under /admin/* still route to the admin handler
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/sync", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, `{"busy":false}`, rec.Body.String())
 }
 
 func TestAdminHandlerMount(t *testing.T) {

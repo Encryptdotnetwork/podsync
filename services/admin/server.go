@@ -12,8 +12,20 @@ import (
 	"strings"
 
 	"github.com/mxpv/podsync/pkg/config"
+	"github.com/mxpv/podsync/pkg/db"
 	"github.com/mxpv/podsync/services/update"
 )
+
+// Option configures optional dependencies on the Admin Server.
+type Option func(*Server)
+
+// WithDatabase attaches BadgerDB read access so GET /admin/feeds can include
+// resolved feed titles, cover art, providers and episode counts.
+func WithDatabase(database db.Storage) Option {
+	return func(s *Server) {
+		s.db = database
+	}
+}
 
 // Syncer is the part of the update scheduler the admin API drives: manual
 // "Sync now" requests and their status. *update.Scheduler implements it; tests
@@ -31,6 +43,7 @@ type Server struct {
 	http.Server
 
 	store  *config.Store
+	db     db.Storage
 	reload func() error
 	syncer Syncer
 	token  string
@@ -45,7 +58,7 @@ type Server struct {
 // through the store; reload is invoked by POST /admin/reload to force a
 // re-read of config.toml from disk (e.g. after a hand edit over SSH); syncer
 // serves the manual sync routes (nil disables them with a 503).
-func New(cfg config.Admin, store *config.Store, reload func() error, syncer Syncer) *Server {
+func New(cfg config.Admin, store *config.Store, reload func() error, syncer Syncer, opts ...Option) *Server {
 	port := cfg.Port
 	if port == 0 {
 		port = config.DefaultAdminPort
@@ -64,6 +77,9 @@ func New(cfg config.Admin, store *config.Store, reload func() error, syncer Sync
 
 		allowConfigEdit: cfg.AllowConfigEdit,
 	}
+	for _, opt := range opts {
+		opt(srv)
+	}
 
 	mux := http.NewServeMux()
 	handle := func(pattern string, h http.HandlerFunc) {
@@ -79,22 +95,22 @@ func New(cfg config.Admin, store *config.Store, reload func() error, syncer Sync
 	// distinct prefix keeps host-level reverse proxy rules collision-free.
 	handle("GET /admin/config", srv.requireAuth(srv.handleGetConfig))
 	handle("GET /admin/config/{section}", srv.requireAuth(srv.handleGetSection))
-	handle("PUT /admin/config/{section}", srv.requireAuth(srv.requireConfigEdit(srv.handlePutSection)))
+	handle("PUT /admin/config/{section}", srv.requireAuth(srv.requireCSRF(srv.requireConfigEdit(srv.handlePutSection))))
 	handle("GET /admin/feeds", srv.requireAuth(srv.handleListFeeds))
 	handle("GET /admin/feeds/{id}", srv.requireAuth(srv.handleGetFeed))
-	handle("PUT /admin/feeds/{id}", srv.requireAuth(srv.requireConfigEdit(srv.handlePutFeed)))
-	handle("DELETE /admin/feeds/{id}", srv.requireAuth(srv.requireConfigEdit(srv.handleDeleteFeed)))
-	handle("POST /admin/reload", srv.requireAuth(srv.handleReload))
+	handle("PUT /admin/feeds/{id}", srv.requireAuth(srv.requireCSRF(srv.requireConfigEdit(srv.handlePutFeed))))
+	handle("DELETE /admin/feeds/{id}", srv.requireAuth(srv.requireCSRF(srv.requireConfigEdit(srv.handleDeleteFeed))))
+	handle("POST /admin/reload", srv.requireAuth(srv.requireCSRF(srv.handleReload)))
 
 	// Manual sync ("Sync now"): queue requests and read the status
-	handle("POST /admin/feeds/{id}/sync", srv.requireAuth(srv.handleSyncFeed))
-	handle("POST /admin/sync", srv.requireAuth(srv.handleSyncAll))
+	handle("POST /admin/feeds/{id}/sync", srv.requireAuth(srv.requireCSRF(srv.handleSyncFeed)))
+	handle("POST /admin/sync", srv.requireAuth(srv.requireCSRF(srv.handleSyncAll)))
 	handle("GET /admin/sync", srv.requireAuth(srv.handleSyncStatus))
 
 	// Failed episode downloads: list them, or forget one's failures and sync
 	handle("GET /admin/feeds/{id}/episodes/failed", srv.requireAuth(srv.handleFailedEpisodes))
-	handle("POST /admin/feeds/{id}/episodes/{episode}/retry", srv.requireAuth(srv.handleRetryEpisode))
-	handle("DELETE /admin/feeds/{id}/episodes/{episode}", srv.requireAuth(srv.handleDeleteEpisode))
+	handle("POST /admin/feeds/{id}/episodes/{episode}/retry", srv.requireAuth(srv.requireCSRF(srv.handleRetryEpisode)))
+	handle("DELETE /admin/feeds/{id}/episodes/{episode}", srv.requireAuth(srv.requireCSRF(srv.handleDeleteEpisode)))
 
 	// The page and its assets are public (no secrets in them); the token is
 	// typed in the browser and sent with each API call. "{$}" matches only
@@ -129,6 +145,24 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
+		next(w, r)
+	}
+}
+
+// requireCSRF protects mutating endpoints when a trusted LAN reverse proxy
+// injects the Authorization header on browser requests: callers must supply
+// "X-Podsync-Request: 1" (which forces a CORS preflight on cross-origin
+// fetches) and must not carry a cross-site Sec-Fetch-Site header.
+func (s *Server) requireCSRF(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Podsync-Request") != "1" {
+			writeError(w, http.StatusForbidden, "missing X-Podsync-Request header")
+			return
+		}
+		if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
+			writeError(w, http.StatusForbidden, "cross-site request blocked")
+			return
+		}
 		next(w, r)
 	}
 }

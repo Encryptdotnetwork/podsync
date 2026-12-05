@@ -33,6 +33,18 @@ func NewLocal(rootDir string, webUIEnabled bool, noListing bool) (*Local, error)
 var webUIFiles = map[string]string{
 	"/index.html": "./html/index.html",
 	"/index.js":   "./html/index.js",
+	"/style.css":  "./html/style.css",
+}
+
+// noReaddirFile wraps an open root directory when WebUIEnabled and NoListing are
+// both set so http.FileServer can resolve /index.html on "/" without ever
+// permitting a directory listing.
+type noReaddirFile struct {
+	http.File
+}
+
+func (noReaddirFile) Readdir(int) ([]os.FileInfo, error) {
+	return nil, os.ErrPermission
 }
 
 func (l *Local) Open(name string) (http.File, error) {
@@ -53,6 +65,9 @@ func (l *Local) Open(name string) (http.File, error) {
 			return nil, err
 		}
 		if stat.IsDir() {
+			if l.WebUIEnabled && (name == "/" || name == "." || name == "") {
+				return noReaddirFile{File: file}, nil
+			}
 			file.Close()
 			return nil, os.ErrNotExist
 		}

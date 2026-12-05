@@ -134,24 +134,92 @@ func (s *Server) handlePutSection(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleListFeeds(w http.ResponseWriter, _ *http.Request) {
+func inferProvider(rawURL string) string {
+	lower := strings.ToLower(rawURL)
+	switch {
+	case strings.HasPrefix(lower, "file://"):
+		return "localjson"
+	case strings.Contains(lower, "youtube.com") || strings.Contains(lower, "youtu.be"):
+		return "youtube"
+	case strings.Contains(lower, "rumble.com"):
+		return "rumble"
+	case strings.Contains(lower, "odysee.com"):
+		return "odysee"
+	case strings.Contains(lower, "vimeo.com"):
+		return "vimeo"
+	case strings.Contains(lower, "soundcloud.com"):
+		return "soundcloud"
+	case strings.Contains(lower, "twitch.tv"):
+		return "twitch"
+	default:
+		return ""
+	}
+}
+
+func (s *Server) handleListFeeds(w http.ResponseWriter, r *http.Request) {
 	cfg := s.store.Get()
 
 	type feedSummary struct {
-		ID      string `json:"id"`
-		URL     string `json:"url"`
-		Format  string `json:"format"`
-		Quality string `json:"quality"`
+		ID           string    `json:"id"`
+		URL          string    `json:"url"`
+		Format       string    `json:"format"`
+		Quality      string    `json:"quality"`
+		Title        string    `json:"title,omitempty"`
+		Author       string    `json:"author,omitempty"`
+		CoverArt     string    `json:"cover_art,omitempty"`
+		Provider     string    `json:"provider,omitempty"`
+		UpdatePeriod string    `json:"update_period,omitempty"`
+		OPML         bool      `json:"opml"`
+		EpisodeCount int       `json:"episode_count"`
+		FailedCount  int       `json:"failed_count"`
+		UpdatedAt    time.Time `json:"updated_at,omitzero"`
 	}
 
 	summaries := make([]feedSummary, 0, len(cfg.Feeds))
 	for id, f := range cfg.Feeds {
-		summaries = append(summaries, feedSummary{
-			ID:      id,
-			URL:     f.URL,
-			Format:  string(f.Format),
-			Quality: string(f.Quality),
-		})
+		sum := feedSummary{
+			ID:       id,
+			URL:      f.URL,
+			Format:   string(f.Format),
+			Quality:  string(f.Quality),
+			Title:    f.Custom.Title,
+			Author:   f.Custom.Author,
+			CoverArt: f.Custom.CoverArt,
+			Provider: inferProvider(f.URL),
+			OPML:     f.OPML,
+		}
+		if f.UpdatePeriod > 0 {
+			sum.UpdatePeriod = f.UpdatePeriod.String()
+		}
+
+		if s.db != nil {
+			if dbFeed, err := s.db.GetFeed(r.Context(), id); err == nil && dbFeed != nil {
+				if sum.Title == "" {
+					sum.Title = dbFeed.Title
+				}
+				if sum.Author == "" && dbFeed.Author != "<notfound>" {
+					sum.Author = dbFeed.Author
+				}
+				if sum.CoverArt == "" {
+					sum.CoverArt = dbFeed.CoverArt
+				}
+				if dbFeed.Provider != "" {
+					sum.Provider = string(dbFeed.Provider)
+				}
+				sum.UpdatedAt = dbFeed.UpdatedAt
+			}
+			_ = s.db.WalkEpisodes(r.Context(), id, func(ep *model.Episode) error {
+				switch ep.Status {
+				case model.EpisodeDownloaded:
+					sum.EpisodeCount++
+				case model.EpisodeError:
+					sum.FailedCount++
+				}
+				return nil
+			})
+		}
+
+		summaries = append(summaries, sum)
 	}
 	sort.Slice(summaries, func(i, j int) bool { return summaries[i].ID < summaries[j].ID })
 

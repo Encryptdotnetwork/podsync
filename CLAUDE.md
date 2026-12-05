@@ -362,9 +362,9 @@ debug = false
 - `/{path}/{feed_id}.xml` - RSS/Podcast feed
 - `/{path}/{feed_id}/{episode_name}` - Episode file download
 - `/{path}/podsync.opml` - OPML export (feeds with `opml = true`)
-- `/{path}/index.html` - Web UI (if enabled, local storage only); script lives in `/{path}/index.js` and the page is served with a strict CSP (no inline script). Feed/episode metadata is untrusted and must only be rendered via DOM APIs/`textContent` with scheme-checked URLs, never `innerHTML`
+- `/{path}/index.html` - Unified "Gantry Ops" Web UI shell (if `web_ui = true`, local storage only), backed by `/{path}/index.js` and `/{path}/style.css` (also served at `/admin/` and `/scout/` when `path` is empty so client-side navigation and direct reloads share a single shell without interrupting playback). Served with a strict `'self'`-only CSP (`no unsafe-inline`, zero external CDNs), `textContent`-only DOM rendering, and full compatibility with `no_listing = true`
 - `/health` - Health check (returns 503 if episodes failed in last 24h)
-- `/thumbnail?url=...` - Server-side thumbnail proxy (bypasses CDN hotlink protection); restricted to an allowlist of known thumbnail CDN hosts (YouTube, Rumble, Odysee, Vimeo, SoundCloud, Twitch), with dialer-level blocking of private/loopback/special-purpose addresses, redirect re-validation, and a 10MB response cap. Only JPEG, PNG, GIF and WebP are returned: the body is content-sniffed and the response type comes from the sniff, never from upstream; HTML, SVG and anything else get 415. Responses carry `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`
+- `/thumbnail?url=...` - Server-side thumbnail proxy (bypasses CDN hotlink protection); restricted to an allowlist of known thumbnail CDN hosts (YouTube, Rumble, Odysee, Vimeo, SoundCloud, Twitch, Imgur), with dialer-level blocking of private/loopback/special-purpose addresses, redirect re-validation, and a 10MB response cap. Only JPEG, PNG, GIF and WebP are returned: the body is content-sniffed and the response type comes from the sniff, never from upstream; HTML, SVG and anything else get 415. Responses carry `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`
 - `/debug/vars` - Runtime metrics (if `debug_endpoints = true`)
 - `/robots.txt` - Search engine blocking (if `no_index = true`)
 
@@ -373,12 +373,12 @@ debug = false
 An internal HTTP API (`admin.enabled = true` required) for managing `config.toml` at runtime and triggering manual syncs. By default it is a separate server on port 8095; with `admin.mount_on_server = true` the same handler is mounted under `/admin/` on the web server's listener and no second listener starts. Either way it must not be reachable from the internet unfiltered: restrict it via Docker network isolation, a reverse-proxy IP allowlist (see `docker-compose.dev.yml`; keep `/admin` out of any public router), and the bearer token.
 
 ### Endpoints
-All management routes use the `/admin` path prefix (NOT `/api`) so reverse-proxy rules can never collide with paths fetched by the public feed server or its web UI.
+All management routes use the `/admin` path prefix (NOT `/api`) so reverse-proxy rules can never collide with paths fetched by the public feed server or its web UI. Every mutating `/admin/*` endpoint (`POST`, `PUT`, `DELETE`) also enforces `X-Podsync-Request: 1` and blocks cross-site `Sec-Fetch-Site` values so trusted LAN reverse proxies can safely inject `Authorization: Bearer` headers without exposing browser sessions to CSRF.
 - `GET /healthz` - Liveness (unauthenticated); only on the separate listener, not exposed when mounted on the web server
 - `GET /admin/config` - Full config, API tokens redacted to last 4 characters
 - `GET /admin/config/{section}` - One of: server, storage, tokens, feeds, downloader, log
 - `PUT /admin/config/{section}` - Replace a section (JSON body)
-- `GET /admin/feeds` - Feed summaries; `GET/PUT/DELETE /admin/feeds/{id}` - single feed CRUD
+- `GET /admin/feeds` - Feed summaries enriched with BadgerDB metadata (`title`, `author`, `cover_art`, `provider`, `episode_count`, `failed_count`, `updated_at`); `GET/PUT/DELETE /admin/feeds/{id}` - single feed CRUD
 - `POST /admin/reload` - Re-read config.toml from disk (after hand edits)
 - `DELETE /admin/feeds/{id}/episodes/{episode}` - Delete an episode's media file, mark it cleaned in BadgerDB, and rebuild the feed XML (works without `allow_config_edit`)
 - `POST /admin/feeds/{id}/sync` - Queue a manual update of one feed: 202 (queued or already queued), 404 unknown feed, 429 with `Retry-After` while the feed is rate limited or was manually synced less than 30 seconds ago

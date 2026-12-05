@@ -86,9 +86,10 @@ class PodSyncAdminClient:
         await self._client.aclose()
 
     def _headers(self) -> dict[str, str]:
-        if not self.admin_token:
-            return {}
-        return {"Authorization": f"Bearer {self.admin_token}"}
+        headers = {"X-Podsync-Request": "1"}
+        if self.admin_token:
+            headers["Authorization"] = f"Bearer {self.admin_token}"
+        return headers
 
     def _schedule_retry_sync(self, delay_sec: float) -> None:
         if self._retry_task is not None and not self._retry_task.done():

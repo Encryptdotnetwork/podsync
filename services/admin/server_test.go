@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/mxpv/podsync/pkg/config"
+	"github.com/mxpv/podsync/pkg/db"
+	"github.com/mxpv/podsync/pkg/model"
 )
 
 const adminTestConfig = `# Podsync admin test configuration
@@ -76,8 +78,15 @@ func (e testEnv) do(t *testing.T, method, target, body string, header map[string
 	}
 
 	req := httptest.NewRequest(method, target, reader)
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("X-Podsync-Request", "1")
+	}
 	for k, v := range header {
-		req.Header.Set(k, v)
+		if v == "" {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
 	}
 
 	rec := httptest.NewRecorder()
@@ -299,4 +308,67 @@ func TestAdminPutFeedKeepsHooks(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Empty(t, env.store.Get().Feeds["H"].PostEpisodeDownload)
 	assert.Empty(t, env.store.Get().Feeds["H"].OnEpisodeDownloadError)
+}
+
+func TestAdminCSRFProtection(t *testing.T) {
+	env := setupServer(t, "secret-token")
+
+	// Missing X-Podsync-Request on mutating route with valid token -> 403
+	rec := env.do(t, http.MethodPost, "/admin/reload", "", map[string]string{
+		"Authorization":     "Bearer secret-token",
+		"X-Podsync-Request": "",
+	})
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+
+	// Cross-site Sec-Fetch-Site on mutating route with valid token & header -> 403
+	rec = env.do(t, http.MethodPost, "/admin/reload", "", map[string]string{
+		"Authorization":     "Bearer secret-token",
+		"X-Podsync-Request": "1",
+		"Sec-Fetch-Site":    "cross-site",
+	})
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+
+	// Same-origin Sec-Fetch-Site + X-Podsync-Request: 1 -> 200
+	rec = env.do(t, http.MethodPost, "/admin/reload", "", map[string]string{
+		"Authorization":     "Bearer secret-token",
+		"X-Podsync-Request": "1",
+		"Sec-Fetch-Site":    "same-origin",
+	})
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestAdminListFeedsIncludesDatabaseMetadata(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, os.WriteFile(cfgPath, []byte(adminTestConfig), 0644))
+	store, err := config.NewStore(cfgPath)
+	require.NoError(t, err)
+
+	database, err := db.NewBadger(&db.Config{Dir: filepath.Join(t.TempDir(), "db")})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close() })
+
+	require.NoError(t, database.AddFeed(t.Context(), "A", &model.Feed{
+		ID:       "A",
+		Title:    "The New Atlas",
+		Author:   "Brian Berletic",
+		CoverArt: "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+		Provider: model.ProviderYoutube,
+		Episodes: []*model.Episode{
+			{ID: "ep1", Title: "Episode 1", Status: model.EpisodeDownloaded},
+			{ID: "ep2", Title: "Episode 2", Status: model.EpisodeError},
+		},
+	}))
+
+	srv := New(config.Admin{Enabled: true, Token: "secret-token"}, store, func() error { return nil }, nil, WithDatabase(database))
+	req := httptest.NewRequest(http.MethodGet, "/admin/feeds", nil)
+	req.Header.Set("Authorization", "Bearer secret-token")
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `"title":"The New Atlas"`)
+	assert.Contains(t, body, `"author":"Brian Berletic"`)
+	assert.Contains(t, body, `"episode_count":1`)
+	assert.Contains(t, body, `"failed_count":1`)
 }
