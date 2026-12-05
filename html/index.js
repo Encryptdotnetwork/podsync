@@ -933,6 +933,14 @@
     var meta = dom('div', 'ep-meta-row');
     meta.appendChild(dom('strong', '', ep.channel_title || ep.channel_id));
     meta.appendChild(dom('span', '', '• ' + formatSubs(ep.subscriber_count)));
+    var published = ep.published_at ? new Date(ep.published_at) : null;
+    var publishedText = formatShortDate(published);
+    if (publishedText) {
+      var pubEl = dom('time', 'scout-published', '• ' + publishedText);
+      pubEl.dateTime = published.toISOString();
+      pubEl.title = 'Published ' + published.toLocaleString();
+      meta.appendChild(pubEl);
+    }
     if (ep.matched_person) {
       meta.appendChild(dom('span', 'tag-chip tag-scout', '✦ ' + ep.matched_person));
     }
